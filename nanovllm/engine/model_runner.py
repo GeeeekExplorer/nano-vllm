@@ -57,6 +57,10 @@ class ModelRunner:
             del self.graphs, self.graph_pool
         torch.cuda.synchronize()
         dist.destroy_process_group()
+        # Bound weight loaders keep their owning modules alive until cyclic GC.
+        for param in self.model.parameters():
+            if hasattr(param, "weight_loader"):
+                del param.weight_loader
 
     def loop(self):
         while True:
