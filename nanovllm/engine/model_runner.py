@@ -1,3 +1,4 @@
+import logging
 import pickle
 import torch
 import torch.distributed as dist
@@ -16,7 +17,6 @@ class ModelRunner:
 
     def __init__(self, config: Config, rank: int, event: Event | list[Event]):
         self.config = config
-        hf_config = config.hf_config
         self.block_size = config.kvcache_block_size
         self.enforce_eager = config.enforce_eager
         self.world_size = config.tensor_parallel_size
@@ -24,7 +24,28 @@ class ModelRunner:
         self.event = event
 
         dist.init_process_group("nccl", "tcp://localhost:2333", world_size=self.world_size, rank=rank)
-        torch.cuda.set_device(rank)
+        try:
+            self._init_model(config)
+        except BaseException:
+            if self.world_size == 1:
+                try:
+                    dist.destroy_process_group()
+                except Exception:
+                    logging.getLogger(__name__).exception("Failed to destroy the process group after model initialization failed")
+            raise
+
+        if self.world_size > 1:
+            if rank == 0:
+                self.shm = SharedMemory(name="nanovllm", create=True, size=2**20)
+                dist.barrier()
+            else:
+                dist.barrier()
+                self.shm = SharedMemory(name="nanovllm")
+                self.loop()
+
+    def _init_model(self, config: Config):
+        hf_config = config.hf_config
+        torch.cuda.set_device(self.rank)
         default_dtype = torch.get_default_dtype()
         torch.set_default_dtype(hf_config.dtype)
         torch.set_default_device("cuda")
@@ -37,15 +58,6 @@ class ModelRunner:
             self.capture_cudagraph()
         torch.set_default_device("cpu")
         torch.set_default_dtype(default_dtype)
-
-        if self.world_size > 1:
-            if rank == 0:
-                self.shm = SharedMemory(name="nanovllm", create=True, size=2**20)
-                dist.barrier()
-            else:
-                dist.barrier()
-                self.shm = SharedMemory(name="nanovllm")
-                self.loop()
 
     def exit(self):
         if self.world_size > 1:
