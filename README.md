@@ -26,10 +26,15 @@ pip install git+https://github.com/GeeeekExplorer/nano-vllm.git
 
 To download the model weights manually, use the following command:
 ```bash
-huggingface-cli download --resume-download Qwen/Qwen3-0.6B \
-  --local-dir ~/huggingface/Qwen3-0.6B/ \
-  --local-dir-use-symlinks False
+pip install -U "huggingface_hub>=0.34"
+hf download Qwen/Qwen3-0.6B \
+  --local-dir ~/huggingface/Qwen3-0.6B/
 ```
+
+The `hf` CLI is available in `huggingface_hub` 0.34 and later. Downloads resume
+by default; use `--force-download` to download the files again. The older
+`huggingface-cli` command is deprecated and was removed in `huggingface_hub`
+1.0.
 
 ## Quick Start
 
