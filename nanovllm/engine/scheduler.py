@@ -79,6 +79,7 @@ class Scheduler:
         self.waiting.appendleft(seq)
 
     def postprocess(self, seqs: list[Sequence], token_ids: list[int], is_prefill: bool):
+        finished = []
         for seq, token_id in zip(seqs, token_ids):
             self.block_manager.hash_blocks(seq)
             seq.num_cached_tokens += seq.num_scheduled_tokens
@@ -89,4 +90,19 @@ class Scheduler:
             if (not seq.ignore_eos and token_id == self.eos) or seq.num_completion_tokens == seq.max_tokens:
                 seq.status = SequenceStatus.FINISHED
                 self.block_manager.deallocate(seq)
-                self.running.remove(seq)
+                finished.append(seq)
+
+        if len(finished) == 1:
+            self.running.remove(finished[0])
+        elif finished:
+            # schedule() puts a completed prefill batch at the back and a
+            # decode batch at the front. Rebuild only that end of the queue.
+            pop = self.running.pop if is_prefill else self.running.popleft
+            for _ in seqs:
+                pop()
+            if len(finished) < len(seqs):
+                survivors = [seq for seq in seqs if not seq.is_finished]
+                if is_prefill:
+                    self.running.extend(survivors)
+                else:
+                    self.running.extendleft(reversed(survivors))
