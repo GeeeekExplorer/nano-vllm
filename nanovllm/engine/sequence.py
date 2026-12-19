@@ -69,15 +69,20 @@ class Sequence:
         self.last_token = token_id
         self.num_tokens += 1
 
+    @property
+    def scheduled_token_ids(self):
+        if self.token_ids is None:  # TP workers only receive the scheduled slice
+            return self._scheduled_token_ids
+        start = self.num_cached_tokens
+        return self.token_ids[start:start + self.num_scheduled_tokens]
+
     def __getstate__(self):
-        last_state = self.last_token if not self.is_prefill else self.token_ids
-        return (self.num_tokens, self.num_prompt_tokens, self.num_cached_tokens, self.num_scheduled_tokens, self.block_table, last_state)
+        tokens = self.scheduled_token_ids if self.is_prefill else None
+        return (self.num_tokens, self.num_prompt_tokens, self.num_cached_tokens,
+                self.num_scheduled_tokens, self.block_table, self.last_token, tokens)
 
     def __setstate__(self, state):
-        self.num_tokens, self.num_prompt_tokens, self.num_cached_tokens, self.num_scheduled_tokens, self.block_table, last_state = state
-        if isinstance(last_state, list):
-            self.token_ids = last_state
-            self.last_token = self.token_ids[-1]
-        else:
-            self.token_ids = []
-            self.last_token = last_state
+        (self.num_tokens, self.num_prompt_tokens, self.num_cached_tokens,
+         self.num_scheduled_tokens, self.block_table, self.last_token, self._scheduled_token_ids) = state
+        self.token_ids = None
+        self.is_prefill = self._scheduled_token_ids is not None
