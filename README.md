@@ -43,6 +43,10 @@ outputs = llm.generate(prompts, sampling_params)
 outputs[0]["text"]
 ```
 
+To keep only the last 512 tokens of a long prompt, use `SamplingParams(truncate_prompt_tokens=512)`.
+This applies to both text (after tokenization) and token IDs. The default (`None`) keeps the entire prompt.
+Choose a positive limit that leaves room for generation; truncation can discard a leading system message.
+
 ## Benchmark
 
 See `bench.py` for benchmark.

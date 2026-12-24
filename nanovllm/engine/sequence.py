@@ -18,10 +18,11 @@ class Sequence:
     def __init__(self, token_ids: list[int], sampling_params = SamplingParams()):
         self.seq_id = next(Sequence.counter)
         self.status = SequenceStatus.WAITING
-        self.token_ids = copy(token_ids)
-        self.last_token = token_ids[-1]
+        limit = sampling_params.truncate_prompt_tokens
+        self.token_ids = token_ids[-limit:] if limit is not None else copy(token_ids)
+        self.last_token = self.token_ids[-1]
         self.num_tokens = len(self.token_ids)
-        self.num_prompt_tokens = len(token_ids)
+        self.num_prompt_tokens = self.num_tokens
         self.num_cached_tokens = 0
         self.num_scheduled_tokens = 0
         self.is_prefill = True
